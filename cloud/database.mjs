@@ -2,7 +2,7 @@ import pg from 'pg';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {attachDatabasePool} from '@neon/functions';
 const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,max:3,idleTimeoutMillis:10000,connectionTimeoutMillis:15000});
-attachDatabasePool(pool);
+if(!process.env.RAILWAY_ENVIRONMENT_ID)attachDatabasePool(pool);
 const scope=new AsyncLocalStorage();
 export function translate(sql){
  if(sql==='INSERT OR REPLACE INTO booking_contacts VALUES(?,?)')sql='INSERT INTO booking_contacts(booking_id,contact) VALUES(?,?) ON CONFLICT(booking_id) DO UPDATE SET contact=excluded.contact';
