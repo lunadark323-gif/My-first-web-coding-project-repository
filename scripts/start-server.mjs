@@ -11,6 +11,18 @@ process.env.FRONTEND_ORIGIN=origin;
 process.env.PUBLIC_SITE_URL=origin+'/';
 const client=new pg.Client({connectionString:process.env.DATABASE_URL});
 try{await client.connect();await client.query('BEGIN');await client.query('SELECT pg_advisory_xact_lock(72671001)');await client.query(await readFile(new URL('../cloud/schema.sql',import.meta.url),'utf8'));await client.query('COMMIT');}finally{await client.end();}
+if(process.env.DATABASE_IMPORT_URL){
+ const source=new pg.Client({connectionString:process.env.DATABASE_IMPORT_URL}),target=new pg.Client({connectionString:process.env.DATABASE_URL});
+ try{await source.connect();await target.connect();await source.query('BEGIN READ ONLY');await target.query('BEGIN');await target.query('SELECT pg_advisory_xact_lock(72671002)');
+  const imported=await target.query("SELECT value FROM settings WHERE key='neon-import-v1'");
+  if(!imported.rowCount){for(const table of ['bookings','booking_contacts','bot_sessions','telegram_updates','booking_messages']){
+   const {rows}=await source.query('SELECT * FROM '+table);for(const row of rows){const columns=Object.keys(row),params=columns.map((_,i)=>'$'+(i+1)).join(',');await target.query('INSERT INTO '+table+'('+columns.join(',')+') VALUES('+params+') ON CONFLICT DO NOTHING',columns.map(k=>row[k]));}
+  }
+  for(const [table,column]of [['bookings','created_seq'],['booking_messages','id']])await target.query("SELECT setval(pg_get_serial_sequence($1,$2),COALESCE((SELECT max("+column+") FROM "+table+"),1),EXISTS(SELECT 1 FROM "+table+"))",[table,column]);
+  await target.query("INSERT INTO settings(key,value) VALUES('neon-import-v1','complete')");console.log('Предыдущие учебные заявки перенесены.');}
+  await target.query('COMMIT');await source.query('COMMIT');
+ }catch(error){try{await target.query('ROLLBACK');}catch{}throw Error('Import failed: '+(error.code||error.name));}finally{await source.end();await target.end();}
+}
 const {default:app}=await import('../cloud/generated/server.mjs');
 const {pool}=await import('../cloud/database.mjs');
 const root=fileURLToPath(new URL('../dist/',import.meta.url));
