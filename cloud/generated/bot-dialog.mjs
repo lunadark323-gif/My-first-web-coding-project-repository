@@ -12,6 +12,7 @@ export async function createBotDialog({db,send,photo,adminChat="",now=Date.now})
   const save=async (chat,s)=>(await db.prepare('INSERT INTO bot_sessions(chat,payload,updated) VALUES(?,?,?) ON CONFLICT(chat) DO UPDATE SET payload=excluded.payload,updated=excluded.updated').run(chat,JSON.stringify(s),now()));
   const say=(chat,text,buttons=menu)=>send('sendMessage',{chat_id:chat,text,reply_markup:{keyboard:buttons.map(x=>Array.isArray(x)?x:[x]),resize_keyboard:true}});
   const day=offset=>new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(now()+offset*86400000));
+  const timestamp=(date,time)=>Date.parse(date+'T'+time+':00+03:00');
   async function ask(chat,s){(await save(chat,s));const back=['↩ Главное меню'];
     if(s.step==='class')return say(chat,'Какой класс автомобиля выбираем?', [...Object.keys(classes),...back]);
     if(s.step==='use')return say(chat,'Для какой поездки нужен автомобиль?', [...Object.keys(uses),...back]);
@@ -46,8 +47,27 @@ export async function createBotDialog({db,send,photo,adminChat="",now=Date.now})
     if(s.step==='class'&&classes[text]){s.category=classes[text];s.step='use';}
     else if(s.step==='use'&&uses[text]){s.use=uses[text];s.step='car';}
     else if(s.step==='car'){const c=catalog.cars.find(c=>c.name===text&&s.options.includes(c.id));if(!c){await ask(chat,s);return true;}s.car_id=c.id;s.step='startDate';if(photo)try{await photo(chat,c);}catch{await say(chat,'Фото пока недоступно. Продолжим подбор.');}}
-    else if(s.step==='startDate'||s.step==='endDate'){const d=parseDate(text);if(!d){await say(chat,'Не удалось прочитать дату. Формат: ДД.ММ.ГГГГ.');await ask(chat,s);return true;}s[s.step]=d;s.step=s.step==='startDate'?'startTime':'endTime';}
-    else if(s.step==='startTime'||s.step==='endTime'){if(['🕒 Своя подача','🕒 Своё время возврата'].includes(text)){await say(chat,'Напишите точное '+(s.step==='startTime'?'время подачи':'время возврата')+' по Москве: например 09:35 или 14:20. Допустима любая минута.',['↩ Главное меню']);return true;}const t=text.match(/^(\d{1,2})[:. ]([0-5]\d)$/);if(!t||Number(t[1])>23){await say(chat,'Введите время от 00:00 до 23:59, например 09:35.');await ask(chat,s);return true;}s[s.step]=t[1].padStart(2,'0')+':'+t[2];s.step=s.step==='startTime'?'endDate':'pickup';}
+    else if(s.step==='startDate'||s.step==='endDate'){
+      const d=parseDate(text);
+      if(!d){await say(chat,'Не удалось прочитать дату. Формат: ДД.ММ.ГГГГ.');await ask(chat,s);return true;}
+      const earliest=s.step==='startDate'?parseDate(day(0)):s.startDate;
+      if(d<earliest){await say(chat,s.step==='startDate'?'Эта дата уже прошла. Выберите сегодня или более позднюю дату по Москве.':'Дата возврата не может быть раньше даты получения.');await ask(chat,s);return true;}
+      s[s.step]=d;s.step=s.step==='startDate'?'startTime':'endTime';
+    }
+    else if(s.step==='startTime'||s.step==='endTime'){
+      const isStart=s.step==='startTime';
+      if(text==='📅 Изменить дату'){s.step=isStart?'startDate':'endDate';await ask(chat,s);return true;}
+      if(['🕒 Своя подача','🕒 Своё время возврата'].includes(text)){await say(chat,'Напишите точное время '+(isStart?'подачи':'возврата')+' по Москве, например 09:35.',['📅 Изменить дату','↩ Главное меню']);return true;}
+      const t=text.match(/^(\d{1,2})[:. ]([0-5]\d)$/);
+      if(!t||Number(t[1])>23){await say(chat,'Введите время от 00:00 до 23:59, например 09:35.');await ask(chat,s);return true;}
+      const time=t[1].padStart(2,'0')+':'+t[2],chosen=timestamp(isStart?s.startDate:s.endDate,time);
+      const start=timestamp(s.startDate,s.startTime);
+      if(isStart?chosen<=now():chosen<=start||chosen-start>90*86400000){
+        const reason=isStart?'Это время получения уже прошло.':chosen<=start?'Возврат должен быть позже получения.':'Срок аренды не может превышать 90 суток.';
+        await say(chat,reason+' Введите другое время по Москве или измените дату.',['📅 Изменить дату','↩ Главное меню']);return true;
+      }
+      s[s.step]=time;s.step=isStart?'endDate':'pickup';
+    }
     else if(s.step==='pickup'&&places.includes(text)){s.pickup=text;s.step='route';}
     else if(s.step==='route'){const r=Object.entries(catalog.routes).find(([,v])=>v.name===text);if(!r){await ask(chat,s);return true;}s.route=r[0];s.step='equipment';}
     else if(s.step==='equipment'){const r=Object.entries(catalog.equipment).find(([,v])=>v.name===text);if(!r){await ask(chat,s);return true;}s.equipment=r[0];s.step='summary';}

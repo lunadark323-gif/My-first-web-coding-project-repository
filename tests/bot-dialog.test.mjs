@@ -3,6 +3,18 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {createBotDialog,parseDate} from '../backend/bot-dialog.mjs';
 test('validates calendar dates',()=>{assert.equal(parseDate('31.02.2030'),null);assert.equal(parseDate('02.01.2030'),'2030-01-02');});
+test('rejects invalid times at the current step and permits a corrected period',async()=>{
+ const db=new DatabaseSync(':memory:'),sent=[];
+ const handle=createBotDialog({db,now:()=>Date.parse('2030-01-01T07:00:00Z'),send:async(_,message)=>sent.push(message)});
+ const msg=text=>handle({chat:{id:99},text});
+ for(const text of ['🚙 Выбрать автомобиль','Эконом','Любая задача','Suzuki SX4 1.6 GLX','01.01.2030','8.00'])await msg(text);
+ assert.match(sent.at(-1).text,/уже прошло/);
+ await msg('11:00');await msg('01.01.2030');await msg('10:30');
+ assert.match(sent.at(-1).text,/позже получения/);
+ await msg('📅 Изменить дату');await msg('02.01.2030');await msg('09:00');
+ assert.match(sent.at(-1).text,/Где получить автомобиль/);
+ db.close();
+});
 test('full Telegram rental flow, options, persistence and duplicate prevention',async()=>{
  const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE bookings(id TEXT PRIMARY KEY,payload TEXT,expires INTEGER,chat TEXT,status TEXT DEFAULT \'pending\')');const sent=[];const now=()=>Date.parse('2030-01-01T07:00:00Z');const handle=createBotDialog({db,now,send:async(method,p)=>sent.push(p)});const msg=text=>handle({chat:{id:123},text});
  for(const text of ['/start','🚙 Выбрать автомобиль','Эконом','Город и КМВ','Suzuki SX4 1.6 GLX','02.01.2030','10:00','05.01.2030','10:00','Аэропорт Минеральные Воды','Джилы-Су','Детское автокресло'])await msg(text);
