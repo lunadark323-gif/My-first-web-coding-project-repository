@@ -10,7 +10,7 @@ try{
  assert.equal((await request('/health')).status,200);assert.equal((await request('/admin/bookings')).status,401);
  const start=new Date(Date.now()+86400000*2),end=new Date(+start+86400000*3);
  assert.equal((await request('/api/bookings',{method:'POST',body:{}})).status,400);
- let r=await request('/api/bookings',{method:'POST',body:{termsAccepted:true,termsVersion:'2026-12-06-v2',car_id:'sx4',start:start.toISOString(),end:end.toISOString(),route:'jily',equipment:'seat'}});assert.equal(r.status,201,await r.clone().text());const booking=await r.json();ids.push(booking.token);assert.equal(booking.quote.total,14900);assert.equal(booking.quote.terms_ack.version,'2026-12-06-v2');assert.equal(booking.quote.terms_ack.source,'site');
+ let r=await request('/api/bookings',{method:'POST',body:{termsAccepted:true,termsVersion:'2026-12-06-v3',car_id:'sx4',start:start.toISOString(),end:end.toISOString(),route:'jily',equipment:'seat'}});assert.equal(r.status,201,await r.clone().text());const booking=await r.json();ids.push(booking.token);assert.equal(booking.quote.total,14900);assert.equal(booking.quote.terms_ack.version,'2026-12-06-v3');assert.equal(booking.quote.terms_ack.source,'site');
  r=await request('/admin/session',{method:'POST',body:{key:process.env.ADMIN_TOKEN}});assert.equal(r.status,200,await r.clone().text());const session=(await r.json()).session_token;assert.equal((await request('/admin/bookings',{auth:session})).status,200);
  assert.equal((await request('/telegram/webhook',{method:'POST',body:{update_id:1}})).status,401);
  await webhook('/start '+booking.token);assert.match(out.at(-1).text,/Ваша заявка принята/);await webhook('✅ Связаться в Telegram');assert.ok(out.some(p=>p.chat_id==='test-manager'));

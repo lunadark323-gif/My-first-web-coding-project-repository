@@ -1,7 +1,7 @@
 import {catalog,rentalQuote} from './pricing.mjs';
 export const cars=catalog.cars;
 export const quote=rentalQuote;
-export const TERMS_VERSION='2026-12-06-v2';
+export const TERMS_VERSION='2026-12-06-v3';
 export const termsRecord=(source,now=Date.now())=>({version:TERMS_VERSION,accepted_at:new Date(now).toISOString(),source});
 export function overlaps(a,b){return a.start<b.end&&a.end>b.start;}
 export function escapeHTML(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
