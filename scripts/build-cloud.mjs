@@ -53,7 +53,7 @@ if(u.pathname==='/telegram/webhook'&&req.method==='POST'){
  await db.prepare('INSERT INTO telegram_updates(id) VALUES(?) ON CONFLICT DO NOTHING').run(update.update_id);});return send(200,{ok:true});
 }
 `;
-server=server.replace("if(limited(req))",insert+"if(limited(req))");
+server=server.replace("if(limited(req))",insert+"if(!process.env.RAILWAY_ENVIRONMENT_ID&&limited(req))");
 server+=`\nfunction safeEqual(a,b){const x=Buffer.from(a||''),y=Buffer.from(b||'');return !!b&&x.length===y.length&&timingSafeEqual(x,y);}\nconst handleDialog=await withConnection(()=>createBotDialog({db,adminChat:env.ADMIN_CHAT_ID,send:telegram,photo:env.PUBLIC_SITE_URL?.startsWith('https://')?async(chat,car)=>telegram('sendPhoto',{chat_id:chat,photo:new URL(car.image,env.PUBLIC_SITE_URL.endsWith('/')?env.PUBLIC_SITE_URL:env.PUBLIC_SITE_URL+'/').href,caption:car.name+' · ИИ-иллюстрация модели'}):undefined}));\nexport default {fetch:request=>withConnection(()=>server.fetch(request))};\n`;
 // No schema operations at import: deployment runs cloud/schema.sql explicitly.
 server=server.replace(/\(await db.exec\('CREATE TABLE IF NOT EXISTS admin_sessions[^\n]+\n/,'');
